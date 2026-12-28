@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Entreno · Importar datos</title>
+<meta name="robots" content="noindex">
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.14.1/firebase-firestore-compat.js"></script>
+<style>
+body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:560px;margin:40px auto;padding:0 16px;color:#121624;line-height:1.5}
+h1{font-size:28px;margin-bottom:4px}
+button,label.b{display:inline-block;background:#1f3fd1;color:#fff;border:0;border-radius:10px;padding:12px 18px;font-size:16px;font-weight:600;cursor:pointer}
+button[disabled]{opacity:.5;cursor:default}
+.card{background:#f3f5fb;border-radius:12px;padding:14px 16px;margin:14px 0}
+.err{background:#fff0eb;color:#c2410c;font-weight:600}
+.ok{background:#e8f6ee;color:#127a4a;font-weight:600}
+ul{margin:6px 0 0;padding-left:20px}
+input[type=file]{display:none}
+</style>
+</head>
+<body>
+<h1>Importar tus datos</h1>
+<p>Esta página copia a la app web lo que tenías en la versión de Claude: clientes, fichas, planes, registros, evaluaciones, grupos, plantillas y ejercicios. Se usa una sola vez.</p>
+<div id="out"></div>
+<script>
+var CFG={"apiKey":"AIzaSyAeIZCBzbVFaCUBq_2WlULlxxdLPvasXO0","authDomain":"entreno-969eb.firebaseapp.com","projectId":"entreno-969eb","storageBucket":"entreno-969eb.firebasestorage.app","messagingSenderId":"53380764755","appId":"1:53380764755:web:847c4379705144bf7ee2a6"}, COACH="peaknutricion@gmail.com".toLowerCase();
+var COLS=['lib','templates','groups','clients','cdata','plans','evals','fb'];
+var NAMES={lib:'ejercicios',templates:'plantillas',groups:'grupos',clients:'clientes',cdata:'fichas',plans:'planes',evals:'evaluaciones',fb:'registros'};
+var $=function(){return document.getElementById('out')}, file=null;
+function E(t){return String(t==null?'':t).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+firebase.initializeApp(CFG);
+var db=firebase.firestore();
+firebase.auth().getRedirectResult().catch(function(e){$().innerHTML='<div class="card err">No se pudo iniciar sesión: '+E(e.code||e.message)+'</div>'});
+firebase.auth().onAuthStateChanged(function(u){
+  if(!u){$().innerHTML='<p>Primero entrá con tu cuenta de Google de entrenador ('+E(COACH)+').</p><button id="g">Entrar con Google</button>';
+    document.getElementById('g').onclick=function(){var p=new firebase.auth.GoogleAuthProvider();firebase.auth().signInWithPopup(p).catch(function(e){if(e.code==='auth/popup-blocked')return firebase.auth().signInWithRedirect(p);$().insertAdjacentHTML('beforeend','<div class="card err">'+E(e.code||e.message)+'</div>')})};return}
+  if((u.email||'').toLowerCase()!==COACH){$().innerHTML='<div class="card err">Entraste como '+E(u.email)+'. Solo el entrenador ('+E(COACH)+') puede importar.</div><button id="x">Salir</button>';document.getElementById('x').onclick=function(){firebase.auth().signOut()};return}
+  pick();
+});
+function pick(){
+  $().innerHTML='<p>Elegí el archivo <b>datos-entreno.json</b> que te pasé.</p><label class="b" for="f">Elegir archivo</label><input id="f" type="file" accept=".json,application/json"><div id="pv"></div>';
+  document.getElementById('f').onchange=function(ev){var f=ev.target.files[0];if(!f)return;var r=new FileReader();r.onload=function(){try{file=JSON.parse(r.result);if(!file||file.app!=='Entreno'||!file.data)throw 0;preview()}catch(e){document.getElementById('pv').innerHTML='<div class="card err">Ese archivo no es una copia de Entreno.</div>'}};r.readAsText(f)};
+}
+function preview(){
+  var d=file.data, li=COLS.filter(function(c){return d[c]}).map(function(c){return '<li>'+Object.keys(d[c]).length+' '+NAMES[c]+'</li>'}).join('');
+  document.getElementById('pv').innerHTML='<div class="card">El archivo tiene:<ul>'+li+'</ul></div><p>Si ya hay algo con el mismo identificador en la app web, se reemplaza.</p><button id="go">Importar</button>';
+  document.getElementById('go').onclick=run;
+}
+function run(){
+  var b=document.getElementById('go');b.disabled=true;b.textContent='Importando…';
+  var d=file.data, ops=[];
+  COLS.forEach(function(c){Object.keys(d[c]||{}).forEach(function(id){var v=d[c][id];if(c==='fb'&&v&&v.logs){Object.keys(v.logs).forEach(function(k){ops.push(['lg/'+id+'/s',k,v.logs[k]])});v=Object.assign({},v,{logs:{}})}ops.push([c,id,v])})});
+  var i=0,done=0;
+  function next(){
+    if(i>=ops.length){$().innerHTML='<div class="card ok">Listo: se importaron '+done+' documentos.</div><p><a href="./">Abrir Entreno</a></p>';return}
+    var batch=db.batch(),n=0;
+    while(i<ops.length&&n<300){var o=ops[i++];batch.set(db.doc(o[0]+'/'+o[1]),{j:JSON.stringify(o[2]),t:firebase.firestore.FieldValue.serverTimestamp()});n++}
+    batch.commit().then(function(){done+=n;b.textContent='Importando… '+done+' de '+ops.length;next()})
+      .catch(function(e){$().insertAdjacentHTML('beforeend','<div class="card err">Se cortó en '+done+' de '+ops.length+': '+E(e.code||e.message)+'. Revisá que hayas pegado las reglas de seguridad y probá de nuevo (no se duplica nada).</div>')});
+  }
+  next();
+}
+</script>
+</body>
+</html>
