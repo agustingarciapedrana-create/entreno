@@ -465,7 +465,7 @@ async function fbMeta(cid,drop){const raw=cid===S.cid&&S.myFbRaw!==undefined?S.m
 async function putLog(cid,l){await db.doc('lg/'+cid+'/s/'+l.id).set(l);await fbMeta(cid,l.id)}
 async function delLog(cid,id){await db.doc('lg/'+cid+'/s/'+id).delete().catch(()=>{});await fbMeta(cid,id)}
 function subCoach(){
-  const col=(c,k)=>db.collection(c).onSnapshot(q=>{if((k==='foods'||k==='fgroups'||k==='fcats')&&S.fimp?.busy)return;const o={};q.docs.forEach(d=>o[d.id]=(k==='plans'||k==='templates')?norm(clone(d.data())):k==='lib'?normLib(d.data()):d.data());if(k==='fgroups')[...fgDirty,...fgBusy].forEach(id=>{if(S.fgroups?.[id])o[id]=S.fgroups[id]});if(k==='fcats')[...fcDirty,...fcBusy].forEach(id=>{if(S.fcats?.[id])o[id]=S.fcats[id]});S[k]=o;if(k==='fgroups'||k==='fcats')setTimeout(migrateCats,50);if(k==='lib')fixLibMG(q.docs);if(k==='fbRaw')rebuildFbs();if(k==='clients'){Object.keys(o).forEach(lgSub);loadNames();migrate()}soft()},()=>{S.msg='Error leyendo datos.';soft()});
+  const col=(c,k)=>db.collection(c).onSnapshot(q=>{if((k==='foods'||k==='fgroups'||k==='fcats')&&S.fimp?.busy)return;const o={};q.docs.forEach(d=>o[d.id]=(k==='plans'||k==='templates')?norm(clone(d.data())):k==='lib'?normLib(d.data()):d.data());if(k==='fgroups')[...fgDirty,...fgBusy].forEach(id=>{if(S.fgroups?.[id])o[id]=S.fgroups[id]});if(k==='fcats')[...fcDirty,...fcBusy].forEach(id=>{if(S.fcats?.[id])o[id]=S.fcats[id]});S[k]=o;if(k==='fgroups'||k==='fcats')setTimeout(migrateCats,50);if(k==='refs')setTimeout(fixRefs,50);if(k==='lib')fixLibMG(q.docs);if(k==='fbRaw')rebuildFbs();if(k==='clients'){Object.keys(o).forEach(lgSub);loadNames();migrate()}soft()},()=>{S.msg='Error leyendo datos.';soft()});
   col('clients','clients');col('cdata','cd');col('groups','groups');col('templates','templates');col('plans','plans');col('fb','fbRaw');col('lib','lib');col('evals','evals');col('fgroups','fgroups');col('fcats','fcats');col('refs','refs');S._col=col;
 }
 async function migrate(){
@@ -929,6 +929,7 @@ function antroEditor(id,E){const f=fOf(id),P=PROF[E.tipo]||PROF['5c'],need=new S
    <div class="row" style="margin-top:12px"><button data-act="aecancel">Cancelar</button><button class="pri" data-act="aesave">Guardar evaluación</button>${E.id?`<button class="dan" data-act="aedel">${S.arm==='aedel'?'¿Seguro? Se borra la evaluación':'Borrar'}</button>`:''}</div></div>
    <h3 style="font-size:18px;margin:16px 0 0">Vista previa de resultados</h3>${antroResults(id,E,R,age)}`}
 /* ===== Referencias ===== */
+let refFixing=false;async function fixRefs(){if(refFixing)return;const bad=Object.entries(S.refs||{}).filter(([k,r])=>{const pre=String(r.name||'').split('_')[0];return r.pos&&pre&&r.pos===pre&&String(r.name).includes('_')});if(!bad.length)return;refFixing=true;try{for(const[k,r]of bad){const o={...r,src:r.src&&r.src!==r.pos?r.src:r.pos,pos:String(r.name).split('_').slice(1).join('_').trim()};if(!o.sport||/^futbol$/i.test(nrm(o.sport)))o.sport=/^FUT/i.test(r.pos)?'Fútbol 11':/URBA/i.test(r.pos)?'Rugby XV':o.sport;await db.doc('refs/'+k).set(o);S.refs[k]=o}render()}catch(e){fail(e)}refFixing=false}
 function refsView(){const L=Object.entries(S.refs||{}).sort((a,b)=>nrm(a[1].name).localeCompare(nrm(b[1].name))),q=nrm(S.rq||'');
   if(S.re)return refEditor();
   const hit=L.filter(([k,r])=>!q||nrm([r.name,r.pos,r.src,r.sport].join(' ')).includes(q));
